@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>City App - Unique & Compact</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
+    
+    <style>
+        :root { --primary: #075e54; --accent: #25d366; --bg: #f0f0f0; --card: #ffffff; --text: #000; }
+        body.dark-mode { --bg: #121212; --card: #1f2c34; --text: #ffffff; }
+        
+        body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); overflow: hidden; }
+        #map { height: 100vh; width: 100%; z-index: 1; }
+
+        /* --- Unique Floating Mini-Menu --- */
+        .menu-wrapper { position: absolute; top: 15px; left: 15px; z-index: 3000; }
+        .menu-btn { background: var(--primary); color: white; width: 45px; height: 45px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3); font-size: 20px; transition: 0.3s; }
+        .menu-btn.active { transform: rotate(90deg); background: #e74c3c; }
+
+        .mini-settings { position: absolute; top: 55px; left: 0; width: 220px; background: var(--card); border-radius: 15px; padding: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.2); display: none; transform-origin: top left; animation: popIn 0.3s ease; border: 1px solid rgba(0,0,0,0.1); }
+        @keyframes popIn { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: scale(1); } }
+        .mini-settings.show { display: block; }
+        
+        .s-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
+        .s-label { font-size: 13px; font-weight: 600; }
+
+        /* Custom Toggle */
+        .tgl { display: none; }
+        .tgl + .tgl-btn { width: 40px; height: 20px; background: #ccc; border-radius: 20px; position: relative; cursor: pointer; display: inline-block; transition: 0.3s; }
+        .tgl + .tgl-btn:after { content: ""; position: absolute; width: 16px; height: 16px; background: white; border-radius: 50%; top: 2px; left: 2px; transition: 0.3s; }
+        .tgl:checked + .tgl-btn { background: var(--accent); }
+        .tgl:checked + .tgl-btn:after { left: 22px; }
+
+        /* --- Search Bar --- */
+        .search-container { position: absolute; top: 15px; left: 50%; transform: translateX(-40%); z-index: 1000; width: 70%; max-width: 350px; }
+        #city-search { width: 100%; padding: 12px 20px; border-radius: 30px; border: none; box-shadow: 0 4px 10px rgba(0,0,0,0.3); text-align: right; background: var(--card); color: var(--text); outline: none; }
+        #search-results { background: var(--card); border-radius: 15px; margin-top: 5px; display: none; max-height: 200px; overflow-y: auto; }
+        .search-item { padding: 10px 15px; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; text-align: right; }
+
+        /* --- Chat Window --- */
+        .chat-window { position: fixed; bottom: -100%; left: 0; width: 100%; height: 85%; background: var(--bg); z-index: 2000; transition: 0.4s; border-radius: 25px 25px 0 0; display: flex; flex-direction: column; }
+        .chat-window.open { bottom: 0; }
+        .chat-header { background: var(--primary); color: white; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-radius: 25px 25px 0 0; }
+        #weather-info { font-size: 11px; text-align: left; line-height: 1.3; }
+        
+        #chat-messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; }
+        .msg { max-width: 75%; padding: 10px; margin-bottom: 8px; border-radius: 12px; font-size: 14px; position: relative; }
+        .msg-left { background: #fff; align-self: flex-start; color: #000; }
+        .msg-right { background: #dcf8c6; align-self: flex-end; color: #000; }
+        .dark-mode .msg-left { background: #202c33; color: #fff; }
+        .dark-mode .msg-right { background: #005c4b; color: #fff; }
+        .msg-time { font-size: 9px; opacity: 0.7; display: block; text-align: right; margin-top: 3px; }
+    </style>
+</head>
+<body>
+
+<div class="menu-wrapper">
+    <div class="menu-btn" id="mBtn" onclick="toggleMiniMenu()">⚙️</div>
+    <div class="mini-settings" id="mPanel">
+        <div style="font-size: 14px; font-weight: bold; margin-bottom: 15px; color: var(--primary);">✨ سمارٹ سیٹنگز</div>
+        
+        <div class="s-row">
+            <span class="s-label">🌙 ڈارک موڈ</span>
+            <label>
+                <input class="tgl" type="checkbox" id="mode-toggle">
+                <span class="tgl-btn"></span>
+            </label>
+        </div>
+
+        <div class="s-row">
+            <span class="s-label">🌐 زبان</span>
+            <select id="lang-select" style="border: none; background: #eee; font-size: 12px; border-radius: 5px; padding: 2px 5px;">
+                <option value="ur">اردو</option>
+                <option value="en">English</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<div class="search-container">
+    <input type="text" id="city-search" placeholder="شہر تلاش کریں...">
+    <div id="search-results"></div>
+</div>
+
+<div id="map"></div>
+
+<div id="chat-window" class="chat-window">
+    <div class="chat-header">
+        <div id="weather-info">لوڈنگ...</div>
+        <b id="city-title">City</b>
+        <span onclick="closeChat()" style="cursor:pointer; font-size:24px">×</span>
+    </div>
+    <div id="chat-messages"></div>
+    <div style="padding: 10px; background: rgba(0,0,0,0.05); display: flex; gap: 10px; align-items: center;">
+        <button id="send-btn" style="background:var(--primary); color:white; border:none; width:45px; height:45px; border-radius:50%; font-size: 20px;">➤</button>
+        <input type="text" id="message-input" style="flex:1; padding:12px; border-radius:25px; border:none; outline:none; text-align:right;" placeholder="پیغام لکھیں...">
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, addDoc, serverTimestamp, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    const firebaseConfig = { 
+        apiKey: "AIzaSyBv4JFSgAQjXR7P2ujuVa-8p", authDomain: "city-project-555a0.firebaseapp.com", projectId: "city-project-555a0", appId: "1:352236812314:web:a23ffb1c9c2" 
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const map = L.map('map', { zoomControl: false }).setView([30.3753, 69.3451], 6);
+    let currentLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    // --- Unique Menu Toggle ---
+    window.toggleMiniMenu = () => {
+        const btn = document.getElementById('mBtn');
+        const panel = document.getElementById('mPanel');
+        btn.classList.toggle('active');
+        panel.classList.toggle('show');
+    };
+
+    // --- Full Dark Mode & Theme ---
+    document.getElementById('mode-toggle').onchange = (e) => {
+        map.removeLayer(currentLayer);
+        if(e.target.checked) {
+            document.body.classList.add('dark-mode');
+            currentLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+        } else {
+            document.body.classList.remove('dark-mode');
+            currentLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+        }
+    };
+
+    // --- Weather with High/Low (Fixed) ---
+    async function fetchWeather(lat, lon) {
+        const info = document.getElementById('weather-info');
+        try {
+            const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=auto`);
+            const data = await res.json();
+            const curr = Math.round(data.current_weather.temperature);
+            const high = Math.round(data.daily.temperature_2m_max[0]);
+            const low = Math.round(data.daily.temperature_2m_min[0]);
+            info.innerHTML = `${curr}°C<br><span style="font-size:9px">زیادہ: ${high}° کم: ${low}°</span>`;
+        } catch(e) { info.innerText = "Error"; }
+    }
+
+    // --- Search & Markers ---
+    let cityList = [];
+    const cityCluster = L.markerClusterGroup().addTo(map);
+
+    onSnapshot(collection(db, "Cities"), (snap) => {
+        cityCluster.clearLayers();
+        cityList = [];
+        snap.forEach(doc => {
+            const c = doc.data();
+            cityList.push(c);
+            const marker = L.marker([c.Lat, c.Lng]);
+            marker.on('click', () => window.openChat(c.Name, c.Lat, c.Lng));
+            cityCluster.addLayer(marker);
+        });
+    });
+
+    document.getElementById('city-search').oninput = (e) => {
+        const term = e.target.value.toLowerCase();
+        const resBox = document.getElementById('search-results');
+        resBox.innerHTML = "";
+        if(!term) { resBox.style.display = "none"; return; }
+        const filtered = cityList.filter(c => c.Name.toLowerCase().includes(term));
+        if(filtered.length > 0) {
+            resBox.style.display = "block";
+            filtered.forEach(c => {
+                const d = document.createElement('div');
+                d.className = "search-item";
+                d.innerText = c.Name;
+                d.onclick = () => {
+                    map.setView([c.Lat, c.Lng], 12);
+                    window.openChat(c.Name, c.Lat, c.Lng);
+                    resBox.style.display = "none";
+                };
+                resBox.appendChild(d);
+            });
+        }
+    };
+
+    // --- Chat Logic ---
+    window.openChat = (cityName, lat, lon) => {
+        document.getElementById('city-title').innerText = cityName;
+        document.getElementById('chat-window').classList.add('open');
+        fetchWeather(lat, lon);
+
+        if (window.chatUnsub) window.chatUnsub();
+        const q = query(collection(db, "Chats", cityName, "Messages"), orderBy("time", "asc"));
+        window.chatUnsub = onSnapshot(q, (snap) => {
+            const box = document.getElementById('chat-messages');
+            box.innerHTML = "";
+            snap.forEach(doc => {
+                const m = doc.data();
+                const isMe = m.user === 'Me';
+                const time = m.time ? m.time.toDate().toLocaleTimeString('ur-PK', {hour:'2-digit', minute:'2-digit'}) : "";
+                box.innerHTML += `<div class="msg ${isMe ? 'msg-right' : 'msg-left'}"><b>${isMe ? 'آپ' : m.user}</b><br>${m.text}<span class="msg-time">${time}</span></div>`;
+            });
+            box.scrollTop = box.scrollHeight;
+        });
+    };
+
+    window.closeChat = () => document.getElementById('chat-window').classList.remove('open');
+
+    document.getElementById('send-btn').onclick = async () => {
+        const inp = document.getElementById('message-input');
+        const city = document.getElementById('city-title').innerText;
+        if(inp.value.trim()) {
+            const txt = inp.value; inp.value = "";
+            await addDoc(collection(db, "Chats", city, "Messages"), { user: "Me", text: txt, time: serverTimestamp() });
+        }
+    };
+</script>
+</body>
+</html>
